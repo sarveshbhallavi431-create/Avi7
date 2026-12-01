@@ -1,0 +1,96 @@
+{
+  "entities": {
+    "ModProfile": {
+      "title": "ModProfile",
+      "description": "User-saved APK build modification preset synchronized across devices.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "name": { "type": "string", "description": "Preset name (1-60 chars)" },
+        "applicationIdSuffix": { "type": "string", "description": "Target applicationId suffix" },
+        "versionNameOverride": { "type": "string", "description": "Optional versionName override" },
+        "versionCodeDelta": { "type": "integer", "description": "Increment applied to versionCode" },
+        "buildType": { "type": "string", "enum": ["release", "debug", "benchmark"] },
+        "selectedAbis": { "type": "array", "description": "Native ABIs retained during packaging" },
+        "stripDebugMetadata": { "type": "boolean" },
+        "stripSignatures": { "type": "boolean" },
+        "injectBuildStamp": { "type": "boolean" },
+        "compressionLevel": { "type": "integer", "description": "DEFLATE level 1..9" },
+        "minifyEnabled": { "type": "boolean" },
+        "shrinkResources": { "type": "boolean" },
+        "crunchPngs": { "type": "boolean" },
+        "abiSplitsEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": [
+        "userId",
+        "name",
+        "applicationIdSuffix",
+        "versionNameOverride",
+        "versionCodeDelta",
+        "buildType",
+        "selectedAbis",
+        "stripDebugMetadata",
+        "stripSignatures",
+        "injectBuildStamp",
+        "compressionLevel",
+        "minifyEnabled",
+        "shrinkResources",
+        "crunchPngs",
+        "abiSplitsEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BuildRecord": {
+      "title": "BuildRecord",
+      "description": "Audit log of a repackaged modified APK build.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "packageName": { "type": "string" },
+        "displayName": { "type": "string" },
+        "outputFileName": { "type": "string" },
+        "originalBytes": { "type": "integer" },
+        "modifiedBytes": { "type": "integer" },
+        "savedBytes": { "type": "integer" },
+        "removedCount": { "type": "integer" },
+        "addedCount": { "type": "integer" },
+        "modifiedCount": { "type": "integer" },
+        "keptCount": { "type": "integer" },
+        "buildType": { "type": "string", "enum": ["release", "debug", "benchmark"] },
+        "compressionLevel": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": [
+        "userId",
+        "packageName",
+        "displayName",
+        "outputFileName",
+        "originalBytes",
+        "modifiedBytes",
+        "savedBytes",
+        "removedCount",
+        "addedCount",
+        "modifiedCount",
+        "keptCount",
+        "buildType",
+        "compressionLevel",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/modProfiles/{profileId}": {
+      "schema": { "$ref": "#/entities/ModProfile" },
+      "description": "User-isolated APK modification presets."
+    },
+    "/users/{userId}/buildRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/BuildRecord" },
+      "description": "User-isolated modified APK build audit records."
+    }
+  }
+}

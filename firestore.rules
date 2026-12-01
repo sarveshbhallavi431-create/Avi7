@@ -1,0 +1,139 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidBuildType(val) {
+      return val is string && val in ['release', 'debug', 'benchmark'];
+    }
+
+    function isValidModProfile(data, userId) {
+      return data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        data.applicationIdSuffix is string && data.applicationIdSuffix.size() <= 30 &&
+        data.versionNameOverride is string && data.versionNameOverride.size() <= 40 &&
+        data.versionCodeDelta is int && data.versionCodeDelta >= 0 && data.versionCodeDelta <= 10000 &&
+        isValidBuildType(data.buildType) &&
+        data.selectedAbis is list && data.selectedAbis.size() <= 8 &&
+        (data.selectedAbis.size() == 0 || (data.selectedAbis[0] is string && data.selectedAbis[0].size() <= 32)) &&
+        data.stripDebugMetadata is bool &&
+        data.stripSignatures is bool &&
+        data.injectBuildStamp is bool &&
+        data.compressionLevel is int && data.compressionLevel >= 1 && data.compressionLevel <= 9 &&
+        data.minifyEnabled is bool &&
+        data.shrinkResources is bool &&
+        data.crunchPngs is bool &&
+        data.abiSplitsEnabled is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBuildRecord(data, userId) {
+      return data.userId == userId &&
+        data.packageName is string && data.packageName.size() >= 1 && data.packageName.size() <= 150 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.outputFileName is string && data.outputFileName.size() >= 1 && data.outputFileName.size() <= 180 &&
+        data.originalBytes is int && data.originalBytes >= 0 &&
+        data.modifiedBytes is int && data.modifiedBytes >= 0 &&
+        data.savedBytes is int &&
+        data.removedCount is int && data.removedCount >= 0 &&
+        data.addedCount is int && data.addedCount >= 0 &&
+        data.modifiedCount is int && data.modifiedCount >= 0 &&
+        data.keptCount is int && data.keptCount >= 0 &&
+        isValidBuildType(data.buildType) &&
+        data.compressionLevel is int && data.compressionLevel >= 1 && data.compressionLevel <= 9 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/modProfiles/{profileId} {
+      allow get: if isOwner(userId) && isValidId(profileId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidId(profileId) &&
+        incoming().keys().hasAll([
+          'userId', 'name', 'applicationIdSuffix', 'versionNameOverride',
+          'versionCodeDelta', 'buildType', 'selectedAbis',
+          'stripDebugMetadata', 'stripSignatures', 'injectBuildStamp',
+          'compressionLevel', 'minifyEnabled', 'shrinkResources',
+          'crunchPngs', 'abiSplitsEnabled', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'name', 'applicationIdSuffix', 'versionNameOverride',
+          'versionCodeDelta', 'buildType', 'selectedAbis',
+          'stripDebugMetadata', 'stripSignatures', 'injectBuildStamp',
+          'compressionLevel', 'minifyEnabled', 'shrinkResources',
+          'crunchPngs', 'abiSplitsEnabled', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidModProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(profileId) &&
+        isValidModProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'applicationIdSuffix', 'versionNameOverride',
+          'versionCodeDelta', 'buildType', 'selectedAbis',
+          'stripDebugMetadata', 'stripSignatures', 'injectBuildStamp',
+          'compressionLevel', 'minifyEnabled', 'shrinkResources',
+          'crunchPngs', 'abiSplitsEnabled', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(profileId);
+    }
+
+    match /users/{userId}/buildRecords/{recordId} {
+      allow get: if isOwner(userId) && isValidId(recordId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidId(recordId) &&
+        incoming().keys().hasAll([
+          'userId', 'packageName', 'displayName', 'outputFileName',
+          'originalBytes', 'modifiedBytes', 'savedBytes',
+          'removedCount', 'addedCount', 'modifiedCount', 'keptCount',
+          'buildType', 'compressionLevel', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'packageName', 'displayName', 'outputFileName',
+          'originalBytes', 'modifiedBytes', 'savedBytes',
+          'removedCount', 'addedCount', 'modifiedCount', 'keptCount',
+          'buildType', 'compressionLevel', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidBuildRecord(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(recordId) &&
+        isValidBuildRecord(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(recordId);
+    }
+  }
+}

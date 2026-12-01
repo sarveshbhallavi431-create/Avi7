@@ -10,7 +10,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -20,12 +19,14 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.Search
@@ -46,8 +47,11 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -56,25 +60,40 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.data.CloudSyncRepository
 import com.example.ui.ApkModViewModel
+import com.example.ui.CloudSyncViewModel
+import com.example.ui.auth.AuthScreen
+import com.example.ui.auth.authStateFlow
+import com.example.ui.auth.signOut
+import com.example.ui.screens.CloudSyncScreen
 import com.example.ui.screens.DiffScreen
 import com.example.ui.screens.GradleScreen
 import com.example.ui.screens.InspectorScreen
 import com.example.ui.screens.ModifierScreen
 import com.example.ui.theme.ApkModTheme
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
 
 const val ROUTE_INSPECT = "inspect"
 const val ROUTE_MODIFY = "modify"
 const val ROUTE_GRADLE = "gradle"
 const val ROUTE_DIFF = "diff"
+const val ROUTE_CLOUD = "cloud"
 
 private data class WorkbenchNavDestination(
   val route: String,
@@ -88,14 +107,9 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
     setContent {
-      val systemDark = isSystemInDarkTheme()
       var useDarkTheme by rememberSaveable { mutableStateOf(true) }
-      // Respect user toggle; default to crisp developer dark theme
-      LaunchedEffect(systemDark) {
-        // Keep initial dark workbench look unless user toggles
-      }
       ApkModTheme(darkTheme = useDarkTheme) {
-        ApkModWorkbenchApp(
+        AppNavigation(
           isDarkTheme = useDarkTheme,
           onToggleTheme = { useDarkTheme = !useDarkTheme },
         )
@@ -104,19 +118,93 @@ class MainActivity : ComponentActivity() {
   }
 }
 
+@Composable
+fun AppNavigation(
+  isDarkTheme: Boolean,
+  onToggleTheme: () -> Unit,
+  auth: FirebaseAuth = Firebase.auth,
+) {
+  val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+  val user = currentUser
+
+  if (user == null) {
+    AuthScreen(
+      onAuthSuccess = {
+        // authStateFlow() automatically transitions to authenticated UI
+      },
+    )
+  } else {
+    val uid = user.uid
+    key(uid) {
+      ApkModWorkbenchApp(
+        currentUserId = uid,
+        userEmail = user.email,
+        userDisplayName = user.displayName,
+        isDarkTheme = isDarkTheme,
+        onToggleTheme = onToggleTheme,
+      )
+    }
+  }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ApkModWorkbenchApp(
+  currentUserId: String,
+  userEmail: String?,
+  userDisplayName: String?,
   isDarkTheme: Boolean,
   onToggleTheme: () -> Unit,
-  viewModel: ApkModViewModel = viewModel(),
 ) {
+  val viewModel: ApkModViewModel = viewModel(
+    key = "apk_mod_$currentUserId",
+    factory = viewModelFactory {
+      initializer {
+        val app = checkNotNull(this[APPLICATION_KEY]) {
+          "APPLICATION_KEY missing from CreationExtras"
+        }
+        ApkModViewModel(app)
+      }
+    },
+  )
+
+  val cloudViewModel: CloudSyncViewModel = viewModel(
+    key = currentUserId,
+    factory = viewModelFactory {
+      initializer {
+        val app = checkNotNull(this[APPLICATION_KEY]) {
+          "APPLICATION_KEY missing from CreationExtras"
+        }
+        val databaseId = app.getString(R.string.firestore_database_id)
+        val db = FirebaseFirestore.getInstance(databaseId)
+        CloudSyncViewModel(CloudSyncRepository(db), currentUserId)
+      }
+    },
+  )
+
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+  val profilesState by cloudViewModel.profilesState.collectAsStateWithLifecycle()
+  val buildRecordsState by cloudViewModel.buildRecordsState.collectAsStateWithLifecycle()
+  val isSavingCloud by cloudViewModel.isSaving.collectAsStateWithLifecycle()
+
   val navController = rememberNavController()
   val navBackStackEntry by navController.currentBackStackEntryAsState()
   val currentDestination = navBackStackEntry?.destination
   val snackbarHostState = remember { SnackbarHostState() }
   val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val credentialManager = remember(context) { CredentialManager.create(context) }
+
+  var lastLoggedBuildAt by rememberSaveable(currentUserId) { mutableLongStateOf(0L) }
+
+  LaunchedEffect(uiState.buildResult?.generatedAtMillis) {
+    val result = uiState.buildResult ?: return@LaunchedEffect
+    val report = uiState.currentReport ?: return@LaunchedEffect
+    if (result.generatedAtMillis > lastLoggedBuildAt) {
+      lastLoggedBuildAt = result.generatedAtMillis
+      cloudViewModel.recordBuild(report, uiState.modConfig, result)
+    }
+  }
 
   val openApkLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.OpenDocument(),
@@ -131,6 +219,14 @@ fun ApkModWorkbenchApp(
   ) { uri ->
     if (uri != null) {
       viewModel.exportModifiedApk(uri)
+    }
+  }
+
+  val exportSourceApkLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.CreateDocument("application/vnd.android.package-archive"),
+  ) { uri ->
+    if (uri != null) {
+      viewModel.exportSourceApk(uri)
     }
   }
 
@@ -167,6 +263,12 @@ fun ApkModWorkbenchApp(
         labelRes = R.string.nav_diff,
         selectedIcon = Icons.Filled.CompareArrows,
         unselectedIcon = Icons.Outlined.CompareArrows,
+      ),
+      WorkbenchNavDestination(
+        route = ROUTE_CLOUD,
+        labelRes = R.string.nav_cloud,
+        selectedIcon = Icons.Filled.Cloud,
+        unselectedIcon = Icons.Outlined.Cloud,
       ),
     )
   }
@@ -287,6 +389,9 @@ fun ApkModWorkbenchApp(
               onSelectInstalledApp = { app -> viewModel.inspectInstalledApp(app) },
               onUpdateSearch = { query -> viewModel.updateEntrySearch(query) },
               onGoToModify = { navigateToTab(ROUTE_MODIFY) },
+              onExportSourceApk = { suggestedName ->
+                exportSourceApkLauncher.launch(suggestedName)
+              },
             )
           }
 
@@ -367,6 +472,60 @@ fun ApkModWorkbenchApp(
               onGoToModify = { navigateToTab(ROUTE_MODIFY) },
               onExportApk = { suggestedName ->
                 exportApkLauncher.launch(suggestedName)
+              },
+            )
+          }
+
+          composable(ROUTE_CLOUD) {
+            CloudSyncScreen(
+              userEmail = userEmail,
+              userDisplayName = userDisplayName,
+              profilesState = profilesState,
+              buildRecordsState = buildRecordsState,
+              isSaving = isSavingCloud,
+              canSyncCurrentBuild = uiState.buildResult != null && uiState.currentReport != null,
+              onSavePreset = { name ->
+                cloudViewModel.savePreset(name, uiState.modConfig) { res ->
+                  res.onSuccess { viewModel.postStatus("Saved preset \"$name\" to cloud") }
+                    .onFailure { err -> viewModel.postStatus(err.message ?: "Failed to save preset") }
+                }
+              },
+              onApplyPreset = { profile ->
+                val applied = profile.toApkModConfig()
+                viewModel.updateConfig { applied }
+                viewModel.postStatus("Applied preset \"${profile.name}\"")
+                navigateToTab(ROUTE_MODIFY)
+              },
+              onRenamePreset = { id, newName ->
+                cloudViewModel.renamePreset(id, newName) { res ->
+                  res.onSuccess { viewModel.postStatus("Renamed preset to \"$newName\"") }
+                    .onFailure { err -> viewModel.postStatus(err.message ?: "Failed to rename preset") }
+                }
+              },
+              onDeletePreset = { id ->
+                cloudViewModel.deletePreset(id) { res ->
+                  res.onSuccess { viewModel.postStatus("Deleted cloud preset") }
+                    .onFailure { err -> viewModel.postStatus(err.message ?: "Failed to delete preset") }
+                }
+              },
+              onSyncLatestBuild = {
+                val report = uiState.currentReport
+                val result = uiState.buildResult
+                if (report != null && result != null) {
+                  cloudViewModel.recordBuild(report, uiState.modConfig, result) { res ->
+                    res.onSuccess { viewModel.postStatus("Logged build to cloud history") }
+                      .onFailure { err -> viewModel.postStatus(err.message ?: "Failed to log build") }
+                  }
+                }
+              },
+              onDeleteBuildRecord = { id ->
+                cloudViewModel.deleteBuildRecord(id) { res ->
+                  res.onSuccess { viewModel.postStatus("Removed build record") }
+                    .onFailure { err -> viewModel.postStatus(err.message ?: "Failed to remove record") }
+                }
+              },
+              onSignOut = {
+                signOut(credentialManager, scope)
               },
             )
           }

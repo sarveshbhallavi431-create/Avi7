@@ -262,6 +262,26 @@ class ApkModViewModel(application: Application) : AndroidViewModel(application) 
     }
   }
 
+  fun exportSourceApk(destinationUri: Uri) {
+    val report = _uiState.value.currentReport ?: return
+    viewModelScope.launch {
+      kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching {
+          val src = java.io.File(report.sourcePath)
+          if (!src.exists() || !src.canRead()) error("Source APK is not readable.")
+          getApplication<Application>().contentResolver.openOutputStream(destinationUri)?.use { out ->
+            src.inputStream().use { input -> input.copyTo(out, bufferSize = 64 * 1024) }
+          } ?: error("Unable to open destination file.")
+          src.length()
+        }
+      }.onSuccess { bytes ->
+        postStatus("Saved ${report.displayName} APK (${formatBytes(bytes)})")
+      }.onFailure { err ->
+        postStatus("Export failed: ${err.message ?: "Unable to save APK"}")
+      }
+    }
+  }
+
   fun updateEntrySearch(query: String) {
     _uiState.update { it.copy(entrySearchQuery = query) }
   }

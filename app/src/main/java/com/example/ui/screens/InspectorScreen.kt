@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Memory
@@ -97,6 +98,7 @@ fun InspectorScreen(
   onSelectInstalledApp: (InstalledAppSummary) -> Unit,
   onUpdateSearch: (String) -> Unit,
   onGoToModify: () -> Unit,
+  onExportSourceApk: (String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   var showAppsSheet by remember { mutableStateOf(false) }
@@ -273,7 +275,14 @@ fun InspectorScreen(
         is InspectionState.Ready -> {
           val report = state.report
           item {
-            PackageIdentityCard(report = report, onGoToModify = onGoToModify)
+            PackageIdentityCard(
+              report = report,
+              onGoToModify = onGoToModify,
+              onExportSourceApk = {
+                val safeName = report.packageName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                onExportSourceApk("${safeName}_v${report.versionCode}.apk")
+              },
+            )
           }
 
           item {
@@ -592,6 +601,7 @@ private fun HeroWorkbenchCard(
 private fun PackageIdentityCard(
   report: ApkInspectionReport,
   onGoToModify: () -> Unit,
+  onExportSourceApk: () -> Unit,
 ) {
   Card(
     modifier = Modifier.fillMaxWidth(),
@@ -664,16 +674,27 @@ private fun PackageIdentityCard(
         )
       }
 
+      Text(
+        text = "${report.entryCount} entries • ${report.compressionRatioPercent}% compressed",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Text(
-          text = "${report.entryCount} entries • ${report.compressionRatioPercent}% compressed",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        OutlinedButton(
+          onClick = onExportSourceApk,
+          modifier = Modifier
+            .weight(1f)
+            .heightIn(min = 48.dp)
+            .testTag("export_source_apk_button"),
+        ) {
+          Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+          Spacer(modifier = Modifier.size(6.dp))
+          Text("Save .apk")
+        }
         FilledTonalButton(
           onClick = onGoToModify,
           colors = ButtonDefaults.filledTonalButtonColors(
@@ -681,6 +702,7 @@ private fun PackageIdentityCard(
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
           ),
           modifier = Modifier
+            .weight(1f)
             .heightIn(min = 48.dp)
             .testTag("quick_modify_apk_button"),
         ) {

@@ -4,6 +4,7 @@
     <string name="nav_modify">Modify</string>
     <string name="nav_gradle">Gradle</string>
     <string name="nav_diff">Diff</string>
+    <string name="nav_cloud">Cloud</string>
 
     <string name="action_pick_apk">Open .apk</string>
     <string name="action_this_apk">This APK</string>
