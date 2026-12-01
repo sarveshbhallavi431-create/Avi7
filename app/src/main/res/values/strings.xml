@@ -1,0 +1,44 @@
+<resources>
+    <string name="app_name">APK Mod</string>
+    <string name="nav_inspect">Inspect</string>
+    <string name="nav_modify">Modify</string>
+    <string name="nav_gradle">Gradle</string>
+    <string name="nav_diff">Diff</string>
+
+    <string name="action_pick_apk">Open .apk</string>
+    <string name="action_this_apk">This APK</string>
+    <string name="action_installed_apps">Apps</string>
+    <string name="action_build_modified">Build Modified APK</string>
+    <string name="action_export_apk">Export .apk</string>
+    <string name="action_copy_code">Copy</string>
+    <string name="action_share_config">Share</string>
+    <string name="action_reset_defaults">Reset</string>
+    <string name="action_view_diff">View Diff</string>
+
+    <string name="inspector_hero_title">APK Build Workbench</string>
+    <string name="inspector_hero_subtitle">Inspect binaries, prune ABIs, and export modified builds</string>
+    <string name="section_binary_breakdown">Binary Breakdown</string>
+    <string name="section_native_abis">Native ABIs</string>
+    <string name="section_signing_cert">Signing &amp; Verification</string>
+    <string name="section_manifest_components">Manifest &amp; Components</string>
+    <string name="section_archive_entries">Archive Explorer</string>
+
+    <string name="modifier_identity_title">Build Identity Overrides</string>
+    <string name="modifier_binary_title">Archive &amp; Binary Patching</string>
+    <string name="modifier_compression_title">DEFLATE Compression</string>
+
+    <string name="gradle_preview_title">Generated build.gradle.kts</string>
+    <string name="gradle_proguard_title">ProGuard / R8 &amp; Signing CLI</string>
+
+    <string name="diff_empty_title">No Modified Build Yet</string>
+    <string name="diff_empty_subtitle">Configure optimizations in Modify and run a build to inspect the byte-level diff.</string>
+
+    <string name="cd_hero_banner">APK workbench circuit blueprint illustration</string>
+    <string name="cd_open_apk_file">Open an APK file from device storage</string>
+    <string name="cd_pick_installed_app">Choose an installed launcher app to inspect</string>
+    <string name="cd_inspect_self_apk">Load this app\'s live APK</string>
+    <string name="cd_copy_snippet">Copy generated snippet to clipboard</string>
+    <string name="cd_share_snippet">Share generated build configuration</string>
+    <string name="cd_search_entries">Search archive entries</string>
+    <string name="cd_clear_search">Clear search query</string>
+</resources>

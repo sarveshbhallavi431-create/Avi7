@@ -1,0 +1,6 @@
+{
+  "name": "APK Mod",
+  "description": "Inspect, configure, repackage, and export modified Android APK builds and Gradle configurations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
